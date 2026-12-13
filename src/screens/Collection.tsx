@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Egg, Heart, Plus, Search } from 'lucide-react';
+import { Egg, Heart, Hourglass, Plus, Search } from 'lucide-react';
 import { useAppState } from '../state/AppContext';
 import { petPhase } from '../services/store';
 import { EggArt, PetImage, RARITY_COLORS, RARITY_LABELS } from '../components/art';
 import { Card, Chip, EmptyState, Segmented } from '../components/ui';
-import { RARITIES, type CollectionStatus, type Pet } from '../types';
+import { RARITIES, type Pet } from '../types';
 import { cn } from '../lib/cn';
+import { formatEggCountdown } from '../lib/eggCountdown';
 
 type Filter = 'eggs' | 'pets' | 'missing' | 'favorite';
 
@@ -17,10 +18,9 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'favorite', label: 'Избранное' },
 ];
 
-const STATUS_LABELS: Record<CollectionStatus, string> = {
-  not_found: 'Не найден',
+const STATUS_LABELS = {
+  unknown: 'Не найден',
   egg: 'Яйцо ждёт',
-  growing: 'Яйцо растёт!',
   owned: 'Есть у меня',
 };
 
@@ -38,6 +38,7 @@ export default function Collection() {
   const state = useAppState();
   const [filter, setFilter] = useState<Filter>('pets');
   const [query, setQuery] = useState('');
+  const [, refreshClock] = useState(0);
 
   // Особые питомцы (Сова дяди Ярика) закреплены первыми, дальше — по редкости;
   // внутри одной редкости порядок появления
@@ -59,6 +60,14 @@ export default function Collection() {
     });
   }, [list, state.collection, filter, query]);
 
+  const hasGrowingEggs = filtered.some((pet) => petPhase(pet, state.collection[pet.id]) === 'growing');
+  useEffect(() => {
+    if (!hasGrowingEggs) return;
+    const timer = window.setInterval(() => refreshClock((tick) => tick + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasGrowingEggs]);
+
+  const now = Date.now();
   const ownedTotal = state.pets.filter((p) => petPhase(p, state.collection[p.id]) === 'owned').length;
 
   return (
@@ -125,7 +134,7 @@ export default function Collection() {
         ) : (
           <div className="mt-4 grid grid-cols-2 gap-3">
             {filtered.map((p) => (
-              <PetCard key={p.id} pet={p} />
+              <PetCard key={p.id} pet={p} now={now} />
             ))}
             <Link
               to="/collection/new"
@@ -146,7 +155,7 @@ export default function Collection() {
   );
 }
 
-function PetCard({ pet }: { pet: Pet }) {
+function PetCard({ pet, now }: { pet: Pet; now: number }) {
   const state = useAppState();
   const entry = state.collection[pet.id];
   const phase = petPhase(pet, entry);
@@ -173,16 +182,20 @@ function PetCard({ pet }: { pet: Pet }) {
               {RARITY_LABELS[pet.rarity]}
             </Chip>
           </div>
-          <p
-            className={cn(
-              'mt-1.5 text-[11px] font-bold',
-              phase === 'owned' ? 'text-green-600' : phase === 'unknown' ? 'text-ink/40' : 'text-sky',
-            )}
-          >
-            {STATUS_LABELS[
-              phase === 'unknown' ? 'not_found' : phase === 'egg' ? 'egg' : phase === 'growing' ? 'growing' : 'owned'
-            ]}
-          </p>
+          {phase === 'growing' ? (
+            <div className="mt-2 rounded-xl bg-sky/15 px-2 py-1.5" role="timer" aria-label="До вылупления">
+              <p className="flex items-center gap-1 text-[11px] font-bold text-ink/70">
+                <Hourglass size={12} className="shrink-0" aria-hidden="true" /> До вылупления
+              </p>
+              <p className="mt-0.5 text-xs font-black tabular-nums text-grape">
+                {formatEggCountdown(Date.parse(entry?.hatchAt ?? '') - now)}
+              </p>
+            </div>
+          ) : (
+            <p className={cn('mt-1.5 text-[11px] font-bold', phase === 'owned' ? 'text-green-600' : phase === 'unknown' ? 'text-ink/40' : 'text-sky')}>
+              {STATUS_LABELS[phase]}
+            </p>
+          )}
         </div>
       </Card>
     </Link>

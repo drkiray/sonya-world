@@ -7,6 +7,7 @@ import { EggArt, PetImage, petHabits, petStats, RARITY_COLORS, RARITY_LABELS, wi
 import { Button, Card, Chip, Modal, ProgressBar } from '../components/ui';
 import type { CustomPet, Pet } from '../types';
 import { cn } from '../lib/cn';
+import { formatEggCountdown } from '../lib/eggCountdown';
 
 function formatDuration(ms: number): string {
   const min = Math.round(ms / 60000);
@@ -14,19 +15,6 @@ function formatDuration(ms: number): string {
   const h = Math.round(min / 60);
   if (h < 24) return `${h} ч`;
   return `${Math.round(h / 24)} дн`;
-}
-
-function formatCountdown(ms: number): string {
-  if (ms <= 0) return 'почти вылупилось…';
-  const s = Math.floor(ms / 1000);
-  const d = Math.floor(s / 86400);
-  const h = Math.floor((s % 86400) / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  if (d > 0) return `${d} дн ${h} ч`;
-  if (h > 0) return `${h} ч ${m} мин`;
-  if (m > 0) return `${m} мин ${sec} сек`;
-  return `${sec} сек`;
 }
 
 export default function PetDetail() {
@@ -66,10 +54,9 @@ export default function PetDetail() {
   const revealed = phase === 'owned';
   const playable = revealed && !photo && winterArtKind(pet.id, pet.artSeed) !== undefined;
 
-  const hatchAt = entry?.hatchAt ? Date.parse(entry.hatchAt) : 0;
   const total = eggGrowMs(pet.rarity);
-  const remaining = phase === 'growing' ? Math.max(0, hatchAt - Date.now()) : 0;
-  const progress = phase === 'growing' ? 1 - remaining / total : 0;
+  const remaining = Date.parse(entry?.hatchAt ?? '') - Date.now();
+  const progress = phase === 'growing' && Number.isFinite(remaining) ? 1 - Math.max(0, remaining) / total : 0;
 
   const grow = async () => {
     try {
@@ -144,7 +131,7 @@ export default function PetDetail() {
         {phase === 'growing' && (
           <div className="mt-4 w-full max-w-xs rounded-2xl bg-white/10 p-3 backdrop-blur">
             <p className="flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-wide text-sky">
-              <Hourglass size={13} /> Яйцо растёт… {formatCountdown(remaining)}
+              <Hourglass size={13} /> Яйцо растёт… {formatEggCountdown(remaining)}
             </p>
             <ProgressBar value={progress * 100} max={100} className="mt-2 h-2.5 bg-white/15" gradient={false} />
           </div>

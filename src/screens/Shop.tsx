@@ -86,6 +86,7 @@ function EggShop() {
   const [selected, setSelected] = useState<Rarity | WinterEgg | null>(null);
 
   const available = RARITIES;
+  const festiveEggs = WINTER_EGGS.filter(({ id }) => (state.collection[id]?.status ?? 'not_found') === 'not_found');
 
   if (available.length === 0) {
     return (
@@ -99,22 +100,19 @@ function EggShop() {
     <>
       {state.profile.winterUnlockedAt && (
         <section className="mt-5">
-          <h2 className="px-1 text-lg font-black text-ink">Праздничные яйца</h2>
-          <div className="mt-2 grid grid-cols-2 gap-3">
-            {WINTER_EGGS.map((egg) => {
-              const status = state.collection[egg.id]?.status ?? 'not_found';
-              const available = status === 'not_found';
-              const label = status === 'owned' ? 'Питомец найден' : 'Яйцо в альбоме';
-              return (
-                <Card key={egg.id} className="flex flex-col items-center p-3 text-center">
-                  <div className="flex h-[92px] w-full items-center justify-center rounded-2xl bg-sky/15">
-                    <EggArt rarity={egg.rarity} seed={egg.artSeed} seasonalId={egg.id} size={76} />
-                  </div>
-                  <h3 className="mt-2 text-xs font-black text-ink">{egg.eggName}</h3>
-                  <Chip className="my-2 bg-night px-2.5 py-1 text-[13px] text-sun">
-                    <Coins size={12} /> {egg.price}
-                  </Chip>
-                  {available ? (
+          {festiveEggs.length > 0 ? (
+            <>
+              <h2 className="px-1 text-lg font-black text-ink">Праздничные яйца</h2>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                {festiveEggs.map((egg) => (
+                  <Card key={egg.id} className="flex flex-col items-center p-3 text-center">
+                    <div className="flex h-[92px] w-full items-center justify-center rounded-2xl bg-sky/15">
+                      <EggArt rarity={egg.rarity} seed={egg.artSeed} seasonalId={egg.id} size={76} />
+                    </div>
+                    <h3 className="mt-2 text-xs font-black text-ink">{egg.eggName}</h3>
+                    <Chip className="my-2 bg-night px-2.5 py-1 text-[13px] text-sun">
+                      <Coins size={12} /> {egg.price}
+                    </Chip>
                     <Button
                       size="sm"
                       variant={state.profile.coins >= egg.price ? 'sun' : 'secondary'}
@@ -124,11 +122,16 @@ function EggShop() {
                     >
                       Купить
                     </Button>
-                  ) : <p className="mt-auto flex h-8 items-center text-xs font-bold text-ink/60">{label}</p>}
-                </Card>
-              );
-            })}
-          </div>
+                  </Card>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="flex items-center gap-2 rounded-2xl bg-sky/15 px-3 py-2 text-sm font-bold text-ink">
+              <PackageCheck size={18} className="shrink-0 text-grape" aria-hidden="true" />
+              Все праздничные яйца куплены
+            </p>
+          )}
         </section>
       )}
       <p className="mt-3 px-1 text-xs font-semibold text-ink/50">
