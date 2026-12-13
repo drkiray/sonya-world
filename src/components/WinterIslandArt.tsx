@@ -5,6 +5,18 @@ export function WinterIslandArt({ size = 340 }: { size?: number }) {
   const id = useId();
   const sky = `${id}-sky`, rock = `${id}-rock`, snow = `${id}-snow`, glow = `${id}-glow`;
   return <svg width={size} height={size * 0.62} viewBox="0 0 340 210" role="img" aria-label="Заснеженный остров Сонечки" className="w-full h-auto">
+    <style>{`
+      @keyframes sonya-winter-garland-colors {
+        0%, 100% { fill: #ffda74; }
+        25% { fill: #ffaaa0; }
+        50% { fill: #a9e8d0; }
+        75% { fill: #b9c9ff; }
+      }
+      .sonya-winter-garland-bulb { animation: sonya-winter-garland-colors 6s linear infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .sonya-winter-garland-bulb { animation: none; }
+      }
+    `}</style>
     <defs>
       <linearGradient id={sky} x2="0" y2="1"><stop stopColor="#303b78"/><stop offset=".55" stopColor="#7a9ac5"/><stop offset="1" stopColor="#d9d2e8"/></linearGradient>
       <linearGradient id={rock} x2="0.2" y2="1"><stop stopColor="#9baccb"/><stop offset=".55" stopColor="#686d9c"/><stop offset="1" stopColor="#393e72"/></linearGradient>
@@ -35,7 +47,7 @@ export function WinterIslandArt({ size = 340 }: { size?: number }) {
       <path d="M190 70 V54 h10 v25" fill="#8f6674" stroke="#624f64" strokeWidth="2"/><path d="M188 54 q7-4 14 0" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"/>
       <path d="M145 104h13v13h-13z M183 104h13v13h-13z" fill="#ffd77b" stroke="#674d62" strokeWidth="2"/><path d="M151.5 104v13m-6.5-6.5h13m31-6.5v13m-6.5-6.5h13" stroke="#a56d65" strokeWidth="1.2"/>
       <path d="M161 131v-18a9 9 0 0 1 18 0v18" fill="#72506a" stroke="#564458" strokeWidth="2"/><circle cx="175" cy="121" r="1.4" fill="#ffd77b"/>
-      <path d="M138 96 Q171 104 204 96" fill="none" stroke="#637367" strokeWidth="1.5"/><g className="twinkle"><circle cx="145" cy="97" r="2" fill="#ffda74"/><circle cx="155" cy="100" r="2" fill="#ffaaa0"/><circle cx="166" cy="101" r="2" fill="#fff2a1"/><circle cx="177" cy="101" r="2" fill="#ffb3a5"/><circle cx="188" cy="100" r="2" fill="#ffe47e"/><circle cx="198" cy="98" r="2" fill="#ffafa4"/></g>
+      <path d="M138 96 Q171 104 204 96" fill="none" stroke="#637367" strokeWidth="1.5"/><g><circle className="sonya-winter-garland-bulb" cx="145" cy="97" r="2" fill="#ffda74"/><circle className="sonya-winter-garland-bulb" style={{ animationDelay: '-1s' }} cx="155" cy="100" r="2" fill="#ffaaa0"/><circle className="sonya-winter-garland-bulb" style={{ animationDelay: '-2s' }} cx="166" cy="101" r="2" fill="#fff2a1"/><circle className="sonya-winter-garland-bulb" style={{ animationDelay: '-3s' }} cx="177" cy="101" r="2" fill="#ffb3a5"/><circle className="sonya-winter-garland-bulb" style={{ animationDelay: '-4s' }} cx="188" cy="100" r="2" fill="#ffe47e"/><circle className="sonya-winter-garland-bulb" style={{ animationDelay: '-5s' }} cx="198" cy="98" r="2" fill="#ffafa4"/></g>
       <path d="M160 132 Q150 140 140 144 M179 132 Q188 140 202 144" fill="none" stroke="#e2edf2" strokeWidth="4" strokeLinecap="round"/>
       <g fill="#f7fcff"><circle cx="30" cy="82" r="1.6"/><circle cx="55" cy="63" r="1.3"/><circle cx="123" cy="53" r="1.5"/><circle cx="213" cy="47" r="1.4"/><circle cx="290" cy="98" r="1.8"/><circle cx="317" cy="121" r="1.2"/></g>
       <g fill="#c9e6f4" opacity=".8"><path d="M81 148l5 8 2-7m34 5 4 9 2-8m99-3 3 8 3-10"/></g>
