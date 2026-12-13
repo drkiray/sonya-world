@@ -52,7 +52,7 @@ export interface LocalBackupStorage {
 
 export async function createLocalBackupIfDue(
   storage: LocalBackupStorage,
-  readAll: (store: StoreName) => Promise<unknown[]> = store => idb.getAll(store),
+  readAll?: (store: StoreName) => Promise<unknown[]>,
   now: Date = new Date(),
   force = false,
 ): Promise<boolean> {

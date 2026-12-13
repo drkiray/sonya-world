@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCheck, Clock, Send } from 'lucide-react';
+import { CheckCheck, Clock, Send, Snowflake } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAppState, useUi } from '../state/AppContext';
 import { evaluateAchievements, submitQuest } from '../services/store';
 import { QuestArt } from '../components/art';
-import { Button, Card, Chip, EmptyState, Modal } from '../components/ui';
+import { Button, Card, Chip, EmptyState, Modal, ProgressBar } from '../components/ui';
 import { QUEST_CATEGORY_LABELS, type Quest } from '../types';
 import { cn } from '../lib/cn';
 import { todayKey } from '../services/db';
+import { winterPetCount, WINTER_EGGS, WINTER_QUEST_COINS, WINTER_QUEST_REWARD_ID, WINTER_QUEST_TITLE } from '../services/winter';
 
 const DIFFICULTY_LABELS: Record<Quest['difficulty'], string> = {
   easy: 'Простое',
@@ -30,7 +32,9 @@ export default function Quests() {
     void evaluateAchievements();
   }, []);
 
-  const doneToday = quests.filter((q) => q.lastCompletedOn === todayKey()).length;
+  const winterReward = state.transactions.find(({ id }) => id === WINTER_QUEST_REWARD_ID);
+  const doneToday = quests.filter((q) => q.lastCompletedOn === todayKey()).length
+    + (winterReward?.createdAt.slice(0, 10) === todayKey() ? 1 : 0);
   const pendingCount = state.submissions.filter((s) => s.status === 'pending').length;
 
   return (
@@ -53,7 +57,8 @@ export default function Quests() {
       </header>
 
       <main className="px-4">
-        {quests.length === 0 ? (
+        {state.profile.winterUnlockedAt && <WinterQuestCard />}
+        {quests.length === 0 && !state.profile.winterUnlockedAt ? (
           <div className="mt-6">
             <EmptyState title="Здесь пока пусто" text="Мама скоро добавит новые задания!" />
           </div>
@@ -68,6 +73,35 @@ export default function Quests() {
 
       <SubmitModal quest={activeQuest} onClose={() => setActiveQuest(null)} />
     </div>
+  );
+}
+
+function WinterQuestCard() {
+  const { collection, transactions } = useAppState();
+  const completed = transactions.some(({ id }) => id === WINTER_QUEST_REWARD_ID);
+  const goal = WINTER_EGGS.length;
+  const progress = completed ? goal : winterPetCount(collection);
+
+  return (
+    <Card className="mt-4 border border-sky/40 p-3">
+      <div className="flex items-center gap-2.5">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-sky/20 text-ink">
+          <Snowflake size={22} />
+        </span>
+        <h2 className="min-w-0 flex-1 font-black leading-tight text-ink">{WINTER_QUEST_TITLE}</h2>
+        <Chip className="shrink-0 bg-sun/25 px-2 py-1 text-[#8A6100]">+{WINTER_QUEST_COINS} монет</Chip>
+      </div>
+      <p className="mt-2 text-xs font-semibold leading-relaxed text-ink/65">
+        Вырасти все пять праздничных яиц. Как только вылупится последний питомец, получишь награду!
+      </p>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <p className="text-xs font-black text-ink">Собрано {progress} из {goal}</p>
+        {completed ? (
+          <Chip className="bg-green-100 text-green-700"><CheckCheck size={12} /> Награда получена</Chip>
+        ) : <Link to="/shop" className="text-xs font-black text-grape">За яйцами →</Link>}
+      </div>
+      <ProgressBar value={progress} max={goal} className="mt-2" />
+    </Card>
   );
 }
 

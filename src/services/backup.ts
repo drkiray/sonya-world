@@ -7,11 +7,10 @@ export const BACKUP_STORES: StoreName[] = [
 
 /** Read-only export of every IndexedDB object store; no migration or writes. */
 export async function makeProgressBackup(
-  readAll: (store: StoreName) => Promise<unknown[]>,
+  readAll?: (store: StoreName) => Promise<unknown[]>,
   now: Date = new Date(),
 ): Promise<string> {
-  const stores = {} as Record<StoreName, unknown[]>;
-  for (const name of BACKUP_STORES) stores[name] = await readAll(name);
+  const stores = readAll ? await readStores(readAll) : await idb.readSnapshot(BACKUP_STORES);
   return JSON.stringify({
     format: 'sonya-world-indexeddb',
     version: 1,
@@ -20,6 +19,12 @@ export async function makeProgressBackup(
   });
 }
 
+async function readStores(readAll: (store: StoreName) => Promise<unknown[]>) {
+  const stores = {} as Record<StoreName, unknown[]>;
+  for (const name of BACKUP_STORES) stores[name] = await readAll(name);
+  return stores;
+}
+
 export function createProgressBackup(): Promise<string> {
-  return makeProgressBackup((store) => idb.getAll(store));
+  return makeProgressBackup();
 }

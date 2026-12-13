@@ -1,0 +1,46 @@
+.app-shell.winter-theme {
+  --theme-night: 17 40 56;
+  --theme-grape: 147 36 79;
+  --theme-sky: 100 200 209;
+  --theme-sun: 255 214 121;
+  --theme-rosa: 239 138 168;
+  --theme-mist: 234 247 249;
+  --theme-ink: 20 48 60;
+}
+
+body:has(.winter-theme) {
+  --theme-night: 17 40 56;
+}
+
+.winter-theme [class*="to-[#35285E]"] {
+  --tw-gradient-to: #226b70 var(--tw-gradient-to-position);
+}
+
+.winter-snow {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.winter-snow span {
+  position: absolute;
+  top: -1rem;
+  width: var(--flake-size);
+  height: var(--flake-size);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0.3rem #88c6d9;
+  opacity: 0.75;
+  animation: winter-snowfall linear infinite;
+}
+
+@keyframes winter-snowfall {
+  from { transform: translate3d(0, -1rem, 0); }
+  to { transform: translate3d(2.5rem, calc(100dvh + 2rem), 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-snow { display: none; }
+}

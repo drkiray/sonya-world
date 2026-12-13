@@ -215,6 +215,7 @@ export interface Profile {
   avatarPhoto?: string | null;
   /** Режим разработчика: яйца вылупляются за 1 секунду (настройка мамы) */
   devMode?: boolean;
+  winterUnlockedAt?: string;
 }
 
 export interface AppMeta {

@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Clock, Coins, PackageCheck, ShoppingBag } from 'lucide-react';
 import { useAppState, useUi } from '../state/AppContext';
-import { buyEgg, eggGrowMs, EGG_PRICE, petPhase, requestReward } from '../services/store';
+import { buyEgg, buyWinterEgg, eggGrowMs, EGG_PRICE, requestReward } from '../services/store';
+import { WINTER_EGGS } from '../services/winter';
 import { EggArt, RewardArt, RARITY_COLORS, RARITY_LABELS } from '../components/art';
 import { CoinChip } from '../components/StatusChips';
 import { Button, Card, Chip, EmptyState, Modal, ProgressBar, Segmented } from '../components/ui';
 import { REWARD_CATEGORY_LABELS, RARITIES, type Rarity, type Reward, type RewardCategory } from '../types';
 import { cn } from '../lib/cn';
+
+type WinterEgg = (typeof WINTER_EGGS)[number];
 
 type CatFilter = 'eggs' | RewardCategory;
 
@@ -80,8 +83,7 @@ export default function Shop() {
 /** Витрина сюрприз-яиц: одно яйцо = случайное существо выбранной редкости */
 function EggShop() {
   const state = useAppState();
-  const { toast } = useUi();
-  const [selected, setSelected] = useState<Rarity | null>(null);
+  const [selected, setSelected] = useState<Rarity | WinterEgg | null>(null);
 
   const available = RARITIES;
 
@@ -95,6 +97,40 @@ function EggShop() {
 
   return (
     <>
+      {state.profile.winterUnlockedAt && (
+        <section className="mt-5">
+          <h2 className="px-1 text-lg font-black text-ink">Праздничные яйца</h2>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            {WINTER_EGGS.map((egg) => {
+              const status = state.collection[egg.id]?.status ?? 'not_found';
+              const available = status === 'not_found';
+              const label = status === 'owned' ? 'Питомец найден' : 'Яйцо в альбоме';
+              return (
+                <Card key={egg.id} className="flex flex-col items-center p-3 text-center">
+                  <div className="flex h-[92px] w-full items-center justify-center rounded-2xl bg-sky/15">
+                    <EggArt rarity={egg.rarity} seed={egg.artSeed} seasonalId={egg.id} size={76} />
+                  </div>
+                  <h3 className="mt-2 text-xs font-black text-ink">{egg.eggName}</h3>
+                  <Chip className="my-2 bg-night px-2.5 py-1 text-[13px] text-sun">
+                    <Coins size={12} /> {egg.price}
+                  </Chip>
+                  {available ? (
+                    <Button
+                      size="sm"
+                      variant={state.profile.coins >= egg.price ? 'sun' : 'secondary'}
+                      aria-label={`Купить: ${egg.eggName}, ${egg.price} монет`}
+                      onClick={() => setSelected(egg)}
+                      className="mt-auto h-8 w-full"
+                    >
+                      Купить
+                    </Button>
+                  ) : <p className="mt-auto flex h-8 items-center text-xs font-bold text-ink/60">{label}</p>}
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <p className="mt-3 px-1 text-xs font-semibold text-ink/50">
         Купи яйцо — внутри случайное существо этой редкости. Если оно уже есть у Сони, выпадет
         его редкая вариация с новым именем и цветом!
@@ -138,26 +174,29 @@ function EggShop() {
           );
         })}
       </div>
-      <BuyEggModal rarity={selected} onClose={() => setSelected(null)} />
+      <BuyEggModal selected={selected} onClose={() => setSelected(null)} />
     </>
   );
 }
 
-function BuyEggModal({ rarity, onClose }: { rarity: Rarity | null; onClose: () => void }) {
+function BuyEggModal({ selected, onClose }: { selected: Rarity | WinterEgg | null; onClose: () => void }) {
   const state = useAppState();
   const { toast } = useUi();
   const [busy, setBusy] = useState(false);
-  if (!rarity) return null;
+  if (!selected) return null;
 
+  const festiveEgg = typeof selected === 'string' ? null : selected;
+  const rarity = typeof selected === 'string' ? selected : selected.rarity;
   const rc = RARITY_COLORS[rarity];
-  const price = EGG_PRICE[rarity];
+  const price = festiveEgg?.price ?? EGG_PRICE[rarity];
   const coins = state.profile.coins;
   const enough = coins >= price;
 
   const confirm = async () => {
     setBusy(true);
     try {
-      await buyEgg(rarity);
+      if (festiveEgg) await buyWinterEgg(festiveEgg.id);
+      else await buyEgg(rarity);
       toast('Яйцо куплено! Оно ждёт среди питомцев.', 'success');
       onClose();
     } catch (e) {
@@ -168,19 +207,19 @@ function BuyEggModal({ rarity, onClose }: { rarity: Rarity | null; onClose: () =
   };
 
   return (
-    <Modal open onClose={onClose} title="Купить сюрприз-яйцо?">
+    <Modal open onClose={onClose} title={festiveEgg ? 'Купить праздничное яйцо?' : 'Купить сюрприз-яйцо?'}>
       <div className="flex items-center gap-3">
         <div className="rounded-2xl p-1" style={{ background: rc.soft }}>
-          <EggArt rarity={rarity} seed={1} size={64} />
+          <EggArt rarity={rarity} seed={festiveEgg?.artSeed ?? 1} seasonalId={festiveEgg?.id} size={64} />
         </div>
         <div className="text-left">
-          <p className="font-black text-ink">Сюрприз-яйцо</p>
+          <p className="font-black text-ink">{festiveEgg?.eggName ?? 'Сюрприз-яйцо'}</p>
           <p className="text-xs font-semibold text-ink/55">
             Редкость: <span className="font-black" style={{ color: rc.text }}>{RARITY_LABELS[rarity]}</span> ·
             рост: {formatDuration(eggGrowMs(rarity))}
           </p>
           <p className="mt-0.5 text-[11px] font-bold text-ink/45">
-            Внутри случайное существо — или его редкая вариация!
+            {festiveEgg ? 'Внутри один из пяти зимних питомцев!' : 'Внутри случайное существо — или его редкая вариация!'}
           </p>
         </div>
       </div>

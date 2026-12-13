@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, PawPrint, ScrollText, Sparkles } from 'lucide-react';
-import { useAppState } from '../state/AppContext';
+import { useAppState, useUi } from '../state/AppContext';
 import { ChildAvatar, EggArt, IslandHero, PetImage } from '../components/art';
 import { CoinChip } from '../components/StatusChips';
 import { Button, Card, Chip, Modal, ProgressBar, SectionTitle } from '../components/ui';
-import { EGG_XP, xpProgress } from '../services/store';
+import { activateWinter, EGG_XP, xpProgress } from '../services/store';
 
 export default function Home() {
   const state = useAppState();
+  const { toast } = useUi();
   const [showLevelHint, setShowLevelHint] = useState(false);
+  const [winterAnnouncement, setWinterAnnouncement] = useState('');
+  const welcomeHeading = useRef<HTMLHeadingElement>(null);
   const { profile, pets, collection, quests, submissions, achievements } = state;
 
   const catalogPets = pets.filter((p) => p.source === 'catalog');
@@ -23,8 +26,21 @@ export default function Home() {
   const xp = xpProgress(profile);
   const featuredPet = owned[0] ?? pets[0];
 
+  async function wakeSnowman() {
+    try {
+      await activateWinter();
+      const message = 'Зимний праздник начался! Загляни в задания и магазин.';
+      setWinterAnnouncement(message);
+      welcomeHeading.current?.focus();
+      toast(message, 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Не получилось начать зимний праздник', 'error');
+    }
+  }
+
   return (
     <div className="flex-1 overflow-y-auto bg-mist pb-4">
+      <p className="sr-only" role="status">{winterAnnouncement}</p>
       {/* Шапка */}
       <header className="rounded-b-[2rem] bg-gradient-to-b from-night to-[#35285E] px-4 pb-6 pt-5 text-white">
         <div className="flex items-center justify-between">
@@ -32,7 +48,7 @@ export default function Home() {
             <ChildAvatar photo={profile.avatarPhoto} seed={profile.avatarSeed} size={48} />
             <div>
               <p className="text-[11px] font-bold uppercase tracking-widest text-sun">Мир Сонечки</p>
-              <h1 className="text-xl font-black leading-tight">Привет, {profile.childName}!</h1>
+              <h1 ref={welcomeHeading} tabIndex={-1} className="text-xl font-black leading-tight">Привет, {profile.childName}!</h1>
             </div>
           </div>
           <CoinChip />
@@ -40,7 +56,7 @@ export default function Home() {
 
         {/* Игровой остров */}
         <div className="mt-4 overflow-hidden rounded-3xl shadow-pop">
-          <IslandHero />
+          <IslandHero winter={Boolean(profile.winterUnlockedAt)} onWinterActivate={wakeSnowman} />
         </div>
 
         {/* Уровень и баланс */}
@@ -57,7 +73,7 @@ export default function Home() {
                 <PetImage pet={featuredPet} size={56} className="animate-floaty shrink-0" />
               ) : (
                 <div className="animate-floaty shrink-0" style={{ filter: 'brightness(0.35) saturate(0.5)' }}>
-                  <EggArt rarity={featuredPet.rarity} seed={featuredPet.artSeed} size={56} />
+                  <EggArt rarity={featuredPet.rarity} seed={featuredPet.artSeed} seasonalId={featuredPet.id} size={56} />
                 </div>
               ))}
             <div>

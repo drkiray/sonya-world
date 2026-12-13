@@ -15,6 +15,11 @@ export type StoreName =
   | 'transactions'
   | 'achievements';
 
+type BatchWrite = { store: StoreName; value: { id: string }; insert?: boolean };
+type BatchCondition = { store: StoreName; id: string; expected: Record<string, unknown> | null };
+
+export class StaleDataError extends Error {}
+
 const STORES: StoreName[] = [
   'meta',
   'profile',
@@ -68,6 +73,19 @@ export const idb = {
   async getAll<T>(store: StoreName): Promise<T[]> {
     return tx(store, 'readonly', (s) => s.getAll() as IDBRequest<T[]>);
   },
+  async readSnapshot(names: readonly StoreName[]): Promise<Record<string, unknown[]>> {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const t = db.transaction([...names], 'readonly');
+      const rows: Record<string, unknown[]> = {};
+      for (const name of names) {
+        const request = t.objectStore(name).getAll();
+        request.onsuccess = () => { rows[name] = request.result; };
+      }
+      t.oncomplete = () => resolve(rows);
+      t.onabort = () => reject(t.error);
+    });
+  },
   async put<T extends { id: string }>(store: StoreName, value: T): Promise<void> {
     await tx(store, 'readwrite', (s) => s.put(value) as IDBRequest<unknown>);
   },
@@ -78,15 +96,50 @@ export const idb = {
     await tx(store, 'readwrite', (s) => s.clear() as IDBRequest<unknown>);
   },
   /** Атомарная запись нескольких записей в несколько сторов */
-  async batch(writes: Array<{ store: StoreName; value: { id: string } }>, deletes: Array<{ store: StoreName; id: string }> = []): Promise<void> {
+  async batch(
+    writes: BatchWrite[],
+    deletes: Array<{ store: StoreName; id: string }> = [],
+    conditions: BatchCondition[] = [],
+  ): Promise<void> {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-      const t = db.transaction([...new Set([...writes.map((w) => w.store), ...deletes.map((d) => d.store)])], 'readwrite');
-      for (const w of writes) t.objectStore(w.store).put(w.value);
-      for (const d of deletes) t.objectStore(d.store).delete(d.id);
+      const stores = new Set([...writes.map((w) => w.store), ...deletes.map((d) => d.store)]);
+      for (const { store } of conditions) stores.add(store);
+      const t = db.transaction([...stores], 'readwrite');
+      let failure: unknown;
+      const write = () => {
+        try {
+          for (const { store, value, insert } of writes) {
+            const target = t.objectStore(store);
+            if (insert) target.add(value);
+            else target.put(value);
+          }
+          for (const d of deletes) t.objectStore(d.store).delete(d.id);
+        } catch (error) {
+          failure = error;
+          t.abort();
+        }
+      };
       t.oncomplete = () => resolve();
-      t.onerror = () => reject(t.error);
-      t.onabort = () => reject(t.error);
+      t.onabort = () => reject(failure ?? t.error);
+
+      let remaining = conditions.length;
+      if (remaining === 0) write();
+      for (const { store, id, expected } of conditions) {
+        const request = t.objectStore(store).get(id);
+        request.onsuccess = () => {
+          const row = request.result;
+          const matches = expected === null
+            ? row === undefined
+            : row && Object.entries(expected).every(([key, value]) => row[key] === value);
+          if (!matches) {
+            failure = new StaleDataError('Прогресс изменился в другой вкладке');
+            t.abort();
+            return;
+          }
+          if (--remaining === 0) write();
+        };
+      }
     });
   },
   /** Restore all stores in one transaction: failure aborts the whole replacement. */

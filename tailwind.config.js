@@ -4,13 +4,13 @@ export default {
   theme: {
     extend: {
       colors: {
-        night: '#21183D',
-        grape: '#7655D9',
-        sky: '#5EC8ED',
-        sun: '#FFD45C',
-        rosa: '#F38BBF',
-        mist: '#F4F1FF',
-        ink: '#2A2148',
+        night: 'rgb(var(--theme-night, 33 24 61) / <alpha-value>)',
+        grape: 'rgb(var(--theme-grape, 118 85 217) / <alpha-value>)',
+        sky: 'rgb(var(--theme-sky, 94 200 237) / <alpha-value>)',
+        sun: 'rgb(var(--theme-sun, 255 212 92) / <alpha-value>)',
+        rosa: 'rgb(var(--theme-rosa, 243 139 191) / <alpha-value>)',
+        mist: 'rgb(var(--theme-mist, 244 241 255) / <alpha-value>)',
+        ink: 'rgb(var(--theme-ink, 42 33 72) / <alpha-value>)',
       },
       fontFamily: {
         display: ['"Nunito"', 'system-ui', 'sans-serif'],

@@ -28,7 +28,7 @@ const STATUS_LABELS: Record<CollectionStatus, string> = {
 export function EggImage({ pet, size = 96, dark = false }: { pet: Pet; size?: number; dark?: boolean }) {
   return (
     <div style={dark ? { filter: 'brightness(0.32) saturate(0.45)' } : undefined}>
-      <EggArt rarity={pet.rarity} seed={pet.artSeed} size={size} />
+      <EggArt rarity={pet.rarity} seed={pet.artSeed} seasonalId={pet.id} size={size} />
     </div>
   );
 }

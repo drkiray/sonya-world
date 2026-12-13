@@ -103,19 +103,19 @@ export default function PetDetail() {
           {phase === 'unknown' && (
             <div className="rounded-full bg-white/10 p-3 backdrop-blur" style={{ filter: 'none' }}>
               <div style={{ filter: 'brightness(0.32) saturate(0.45)' }}>
-                <EggArt rarity={pet.rarity} seed={pet.artSeed} size={150} />
+                <EggArt rarity={pet.rarity} seed={pet.artSeed} seasonalId={pet.id} size={150} />
               </div>
             </div>
           )}
           {phase === 'egg' && (
             <div className="rounded-full bg-white/10 p-3 backdrop-blur">
-              <EggArt rarity={pet.rarity} seed={pet.artSeed} size={150} />
+              <EggArt rarity={pet.rarity} seed={pet.artSeed} seasonalId={pet.id} size={150} />
             </div>
           )}
           {phase === 'growing' && (
             <div className="rounded-full bg-white/10 p-3 backdrop-blur">
               <div className="egg-wobble inline-block">
-                <EggArt rarity={pet.rarity} seed={pet.artSeed} size={150} />
+                <EggArt rarity={pet.rarity} seed={pet.artSeed} seasonalId={pet.id} size={150} />
               </div>
             </div>
           )}

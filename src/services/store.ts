@@ -2,7 +2,7 @@
 // Все операции, влияющие на баланс, атомарны (batch) и идемпотентны
 // (проверка referenceId среди транзакций).
 
-import { idb, uid, todayKey } from './db';
+import { idb, StaleDataError, uid, todayKey } from './db';
 import {
   buildDemoPets,
   buildDemoQuests,
@@ -36,6 +36,7 @@ import type {
 import { LEGACY_RARITIES } from '../types';
 import { makeVariant } from './variants';
 import { deliverLetter } from './letters';
+import { buildWinterPets, winterPetCount, WINTER_EGGS, WINTER_QUEST_COINS, WINTER_QUEST_REWARD_ID, WINTER_QUEST_TITLE } from './winter';
 
 export interface AppState {
   ready: boolean;
@@ -69,6 +70,28 @@ let state: AppState = {
 };
 
 const listeners = new Set<() => void>();
+let progressWrites = Promise.resolve();
+
+// Purchases, incubation and balance changes share a single state snapshot at a time.
+function serializeProgress<Args extends unknown[], Result>(
+  run: (...args: Args) => Promise<Result>,
+  retryStale = true,
+) {
+  return (...args: Args): Promise<Result> => {
+    const operation = progressWrites.then(async () => {
+      try {
+        return await run(...args);
+      } catch (error) {
+        if (!(error instanceof StaleDataError)) throw error;
+        setState(await loadAll());
+        if (!retryStale) throw error;
+        return run(...args);
+      }
+    });
+    progressWrites = operation.then(() => undefined, () => undefined);
+    return operation;
+  };
+}
 
 export function subscribe(fn: () => void): () => void {
   listeners.add(fn);
@@ -136,11 +159,16 @@ async function persistMeta(meta: AppMeta) {
   await idb.put('meta', { id: META_ID, ...meta });
 }
 
-async function persistProfile(profile: Profile) {
-  await idb.put('profile', { id: PROFILE_ID, ...profile });
+export async function initStore(): Promise<void> {
+  try {
+    await initializeStore();
+  } catch (error) {
+    if (!(error instanceof StaleDataError)) throw error;
+    await initializeStore();
+  }
 }
 
-export async function initStore(): Promise<void> {
+async function initializeStore(): Promise<void> {
   const existing = await idb.getAll('pets');
   if (existing.length === 0) {
     await seedDemoData();
@@ -151,7 +179,11 @@ export async function initStore(): Promise<void> {
   const legacyPets = loaded.pets.filter((p) => LEGACY_RARITIES[p.rarity as string]);
   if (legacyPets.length > 0) {
     const migrated = legacyPets.map((p) => ({ ...p, rarity: LEGACY_RARITIES[p.rarity as string] }));
-    await idb.batch(migrated.map((value) => ({ store: 'pets' as const, value })));
+    await idb.batch(
+      migrated.map((value) => ({ store: 'pets', value })),
+      [],
+      legacyPets.map((pet) => ({ store: 'pets', id: pet.id, expected: { ...pet } })),
+    );
     const byId = new Map(migrated.map((p) => [p.id, p]));
     loaded = { ...loaded, pets: loaded.pets.map((p) => byId.get(p.id) ?? p) };
   }
@@ -160,7 +192,11 @@ export async function initStore(): Promise<void> {
   const wantedEntries = Object.values(loaded.collection).filter((e) => e.status === ('wanted' as string));
   if (wantedEntries.length > 0) {
     const fixed = wantedEntries.map((e) => ({ ...e, id: e.petId, status: 'not_found' as CollectionStatus }));
-    await idb.batch(fixed.map((value) => ({ store: 'collection' as const, value })));
+    await idb.batch(
+      fixed.map((value) => ({ store: 'collection', value })),
+      [],
+      wantedEntries.map((entry) => ({ store: 'collection', id: entry.petId, expected: { ...entry } })),
+    );
     const byId = new Map(fixed.map((e) => [e.petId, e]));
     loaded = {
       ...loaded,
@@ -169,15 +205,20 @@ export async function initStore(): Promise<void> {
   }
 
   // Миграция текстов: убираем «демо» из описаний и источников
-  const textFixed = loaded.pets
-    .filter((p) => p.description.includes('демо-лес') || (p.catalogOrigin ?? '').includes('Демо'))
-    .map((p) => ({
-      ...p,
-      description: p.description.replace('демо-лес', 'густом лесу'),
-      catalogOrigin: p.catalogOrigin === 'Демо-каталог (вымышленные существа)' ? 'Каталог Мира Сонечки' : p.catalogOrigin,
-    }));
+  const outdatedText = loaded.pets.filter(
+    (p) => p.description.includes('демо-лес') || (p.catalogOrigin ?? '').includes('Демо'),
+  );
+  const textFixed = outdatedText.map((p) => ({
+    ...p,
+    description: p.description.replace('демо-лес', 'густом лесу'),
+    catalogOrigin: p.catalogOrigin === 'Демо-каталог (вымышленные существа)' ? 'Каталог Мира Сонечки' : p.catalogOrigin,
+  }));
   if (textFixed.length > 0) {
-    await idb.batch(textFixed.map((value) => ({ store: 'pets' as const, value })));
+    await idb.batch(
+      textFixed.map((value) => ({ store: 'pets', value })),
+      [],
+      outdatedText.map((pet) => ({ store: 'pets', id: pet.id, expected: { ...pet } })),
+    );
     const byId = new Map(textFixed.map((p) => [p.id, p]));
     loaded = { ...loaded, pets: loaded.pets.map((p) => byId.get(p.id) ?? p) };
   }
@@ -300,7 +341,7 @@ async function seedDemoData(): Promise<void> {
   await idb.batch(writes);
 }
 
-export async function resetDemoData(): Promise<void> {
+async function resetDemoDataAction(): Promise<void> {
   for (const s of ['pets', 'collection', 'quests', 'submissions', 'rewards', 'rewardRequests', 'transactions', 'achievements', 'profile', 'meta'] as const) {
     await idb.clear(s);
   }
@@ -310,7 +351,7 @@ export async function resetDemoData(): Promise<void> {
 
 // ─── Коллекция ─────────────────────────────────────────────────────────────
 
-export async function setPetStatus(petId: string, status: CollectionStatus): Promise<void> {
+async function setPetStatusAction(petId: string, status: CollectionStatus): Promise<void> {
   const now = new Date().toISOString();
   const prev = state.collection[petId];
   const entry: CollectionEntry & { id: string } = {
@@ -320,12 +361,12 @@ export async function setPetStatus(petId: string, status: CollectionStatus): Pro
     favorite: prev?.favorite ?? false,
     updatedAt: now,
   };
-  await idb.put('collection', entry);
+  await idb.batch([{ store: 'collection', value: entry }], [], [expectedPet(petId), expectedCollection(petId)]);
   setState({ collection: { ...state.collection, [petId]: entry } });
   await evaluateAchievements();
 }
 
-export async function toggleFavorite(petId: string): Promise<void> {
+async function toggleFavoriteAction(petId: string): Promise<void> {
   const now = new Date().toISOString();
   const prev = state.collection[petId];
   const entry: CollectionEntry & { id: string } = {
@@ -333,9 +374,10 @@ export async function toggleFavorite(petId: string): Promise<void> {
     petId,
     status: prev?.status ?? 'not_found',
     favorite: !prev?.favorite,
+    hatchAt: prev?.hatchAt,
     updatedAt: now,
   };
-  await idb.put('collection', entry);
+  await idb.batch([{ store: 'collection', value: entry }], [], [expectedPet(petId), expectedCollection(petId)]);
   setState({ collection: { ...state.collection, [petId]: entry } });
 }
 
@@ -447,8 +489,10 @@ export function petPhase(pet: Pet, entry?: CollectionEntry): PetPhase {
 /** Покупка сюрприз-яйца по редкости: списание сразу, без подтверждения родителя.
  *  При покупке случайно выбирается существо этой редкости; если оно уже есть
  *  в коллекции — рождается редкая вариация с новым именем и визуалом. */
-export async function buyEgg(rarity: Rarity): Promise<Pet> {
-  const pool = state.pets.filter((p) => p.source === 'catalog' && !p.variantOf && p.rarity === rarity);
+async function buyEggAction(rarity: Rarity): Promise<Pet> {
+  const pool = state.pets.filter(
+    (p) => p.source === 'catalog' && !p.variantOf && p.rarity === rarity && !WINTER_EGGS.some(({ id }) => id === p.id),
+  );
   if (pool.length === 0) throw new BizError('Существ этой редкости пока нет в игре');
 
   // Пока есть ненайденные существа этой редкости — выпадает всегда новое.
@@ -472,7 +516,90 @@ export async function buyEgg(rarity: Rarity): Promise<Pet> {
     target = variant;
   }
 
-  const cost = EGG_PRICE[rarity];
+  return purchaseEgg(target, EGG_PRICE[rarity], newPets);
+}
+
+function expectedPet(id: string) {
+  const pet = state.pets.find((candidate) => candidate.id === id);
+  return { store: 'pets' as const, id, expected: pet ? { ...pet } : null };
+}
+
+function expectedCollection(id: string) {
+  const entry = state.collection[id];
+  return { store: 'collection' as const, id, expected: entry ? { ...entry, hatchAt: entry.hatchAt } : null };
+}
+
+function expectedProfile() {
+  // Login streak values are derived at load time and can differ from the stored row.
+  const { lastLoginDay: _lastLoginDay, streakDays: _streakDays, ...expected } = state.profile;
+  return {
+    store: 'profile' as const,
+    id: PROFILE_ID,
+    expected: {
+      ...expected,
+      avatarPhoto: expected.avatarPhoto,
+      devMode: expected.devMode,
+      winterUnlockedAt: expected.winterUnlockedAt,
+    },
+  };
+}
+
+export const activateWinter = serializeProgress(async () => {
+  if (state.profile.winterUnlockedAt) return;
+  const now = new Date().toISOString();
+  const pets = buildWinterPets(now);
+  const profile: Profile = { ...state.profile, winterUnlockedAt: now };
+  const writes: Parameters<typeof idb.batch>[0] = [
+    { store: 'profile', value: { id: PROFILE_ID, ...profile } },
+    ...pets.map((value) => ({ store: 'pets' as const, value })),
+  ];
+  const deletes: NonNullable<Parameters<typeof idb.batch>[1]> = [];
+  const conditions = [
+    expectedProfile(),
+    ...pets.map(({ id }) => expectedPet(id)),
+    ...pets.map(({ id }) => expectedCollection(id)),
+  ];
+  const collection = { ...state.collection };
+  const collisionIds = new Map<string, string>();
+  for (const { id } of pets) {
+    if (!state.pets.some((pet) => pet.id === id)) continue;
+    const legacyId = uid();
+    collisionIds.set(id, legacyId);
+    const entry = collection[id];
+    if (entry) {
+      const moved = { ...entry, id: legacyId, petId: legacyId };
+      writes.push({ store: 'collection', value: moved, insert: true });
+      deletes.push({ store: 'collection', id });
+      delete collection[id];
+      collection[legacyId] = moved;
+    }
+  }
+
+  const existingPets = state.pets.map((pet) => {
+    const newId = collisionIds.get(pet.id);
+    const newBaseId = pet.variantOf && collisionIds.get(pet.variantOf);
+    if (!newId && !newBaseId) return pet;
+    const moved = { ...pet, id: newId ?? pet.id };
+    if (newBaseId) moved.variantOf = newBaseId;
+    if (!newId) conditions.push(expectedPet(pet.id));
+    writes.push({ store: 'pets', value: moved, insert: Boolean(newId) });
+    return moved;
+  });
+
+  await idb.batch(writes, deletes, conditions);
+  setState({ profile, collection, pets: [...existingPets, ...pets] });
+});
+
+export const buyWinterEgg = serializeProgress(async (petId: string) => {
+  if (!state.profile.winterUnlockedAt) throw new BizError('Зимний праздник ещё не начался');
+  const egg = WINTER_EGGS.find(({ id }) => id === petId);
+  const pet = state.pets.find(({ id }) => id === petId);
+  if (!egg || !pet) throw new BizError('Праздничное яйцо не найдено');
+  if (petPhase(pet, state.collection[petId]) !== 'unknown') throw new BizError('Это яйцо уже в коллекции');
+  return purchaseEgg(pet, egg.price, [], true);
+});
+
+async function purchaseEgg(target: Pet, cost: number, newPets: Pet[], winter = false): Promise<Pet> {
   if (state.profile.coins < cost) throw new BizError(`Не хватает монет: нужно ${cost}, а у Сони ${state.profile.coins}`);
 
   const now = new Date().toISOString();
@@ -499,8 +626,8 @@ export async function buyEgg(rarity: Rarity): Promise<Pet> {
     ...newPets.map((value) => ({ store: 'pets' as const, value })),
     { store: 'transactions', value: txRecord },
     { store: 'profile', value: { id: PROFILE_ID, ...profile } },
-    { store: 'collection', value: entry },
-  ]);
+    { store: 'collection', value: entry, insert: winter && !state.collection[target.id] },
+  ], [], [expectedProfile(), expectedCollection(target.id)]);
   setState({
     pets: newPets.length ? [...state.pets, ...newPets] : state.pets,
     transactions: [txRecord, ...state.transactions],
@@ -513,7 +640,7 @@ export async function buyEgg(rarity: Rarity): Promise<Pet> {
 }
 
 /** Запуск роста яйца */
-export async function startGrowing(petId: string): Promise<void> {
+async function startGrowingAction(petId: string): Promise<void> {
   const pet = state.pets.find((p) => p.id === petId);
   if (!pet) throw new BizError('Питомец не найден');
   const entry = state.collection[petId];
@@ -527,20 +654,18 @@ export async function startGrowing(petId: string): Promise<void> {
     hatchAt: new Date(Date.now() + eggGrowMs(pet.rarity)).toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  await idb.put('collection', updated);
+  await idb.batch([{ store: 'collection', value: updated }], [], [expectedPet(petId), expectedCollection(petId)]);
   setState({ collection: { ...state.collection, [petId]: updated } });
 }
 
 /** Вылупление всех созревших яиц. Вызывается при старте и по таймеру. */
-export async function evaluateHatching(): Promise<Pet[]> {
+async function evaluateHatchingAction(): Promise<Pet[]> {
   const now = Date.now();
   const due = state.pets.filter((p) => {
     const e = state.collection[p.id];
     return e?.status === 'growing' && e.hatchAt && Date.parse(e.hatchAt) <= now;
   });
-  if (due.length === 0) return [];
-
-  const writes: Array<{ store: 'collection' | 'profile'; value: { id: string } }> = [];
+  const writes: Parameters<typeof idb.batch>[0] = [];
   const collection = { ...state.collection };
   const gainedXp = due.reduce((sum, pet) => sum + EGG_XP[pet.rarity], 0);
   for (const pet of due) {
@@ -555,18 +680,44 @@ export async function evaluateHatching(): Promise<Pet[]> {
     writes.push({ store: 'collection', value: updated });
     collection[pet.id] = updated;
   }
-  const profile: Profile = { ...state.profile, xp: state.profile.xp + gainedXp, level: levelForXp(state.profile.xp + gainedXp) };
+  const completedWinterQuest = state.profile.winterUnlockedAt
+    && winterPetCount(collection) === WINTER_EGGS.length
+    && !state.transactions.some(({ id }) => id === WINTER_QUEST_REWARD_ID);
+  if (due.length === 0 && !completedWinterQuest) return [];
+
+  const reward: Transaction | null = completedWinterQuest ? {
+    id: WINTER_QUEST_REWARD_ID,
+    amount: WINTER_QUEST_COINS,
+    type: 'quest_reward',
+    description: WINTER_QUEST_TITLE,
+    referenceId: WINTER_QUEST_REWARD_ID,
+    actor: 'system',
+    createdAt: new Date(now).toISOString(),
+  } : null;
+  if (reward) writes.push({ store: 'transactions', value: reward, insert: true });
+
+  const xp = state.profile.xp + gainedXp;
+  const profile: Profile = {
+    ...state.profile,
+    xp,
+    level: levelForXp(xp),
+    coins: state.profile.coins + (reward?.amount ?? 0),
+  };
   writes.push({ store: 'profile', value: { id: PROFILE_ID, ...profile } });
-  await idb.batch(writes);
-  setState({ collection, profile });
-  playSound('hatch');
+  const checkedPetIds = new Set(due.map(({ id }) => id));
+  if (reward) {
+    for (const { id } of WINTER_EGGS) checkedPetIds.add(id);
+  }
+  await idb.batch(writes, [], [expectedProfile(), ...Array.from(checkedPetIds, expectedCollection)]);
+  setState({ collection, profile, transactions: reward ? [reward, ...state.transactions] : state.transactions });
+  if (due.length > 0) playSound('hatch');
   await evaluateAchievements();
   return due;
 }
 
 /** Отпустить питомца на волю: свои и вариации исчезают совсем,
  *  базовые существа возвращаются в пул — снова могут выпасть из яйца. */
-export async function releasePet(petId: string): Promise<void> {
+async function releasePetAction(petId: string): Promise<void> {
   const pet = state.pets.find((p) => p.id === petId);
   if (!pet) throw new BizError('Питомец не найден');
   const entry = state.collection[petId];
@@ -582,6 +733,7 @@ export async function releasePet(petId: string): Promise<void> {
           { store: 'collection', id: petId },
         ]
       : [{ store: 'collection', id: petId }],
+    [expectedPet(petId), expectedCollection(petId)],
   );
   const pets = removePet ? state.pets.filter((p) => p.id !== petId) : state.pets;
   const collection = { ...state.collection };
@@ -605,6 +757,10 @@ export async function importCatalog(items: CatalogImportItem[]): Promise<ImportR
     }
     if (!item.rarity) {
       result.errors.push(`Запись ${i + 1} (${item.name}): не указана редкость`);
+      continue;
+    }
+    if (WINTER_EGGS.some(({ id }) => id === item.id)) {
+      result.errors.push(`Запись ${i + 1} (${item.name}): id зарезервирован для зимнего праздника`);
       continue;
     }
     if (existingIds.has(item.id)) {
@@ -683,9 +839,9 @@ export async function submitQuest(questId: string, comment: string, photo: strin
 }
 
 // ─── Подтверждение/отклонение задания (родитель) ───────────────────────────
-// Начисление монет происходит ТОЛЬКО здесь, атомарно и с идемпотентностью.
+// Родитель начисляет награду за подтверждённое задание атомарно и только один раз.
 
-export async function reviewSubmission(submissionId: string, approve: boolean, parentComment?: string): Promise<void> {
+async function reviewSubmissionAction(submissionId: string, approve: boolean, parentComment?: string): Promise<void> {
   const sub = state.submissions.find((s) => s.id === submissionId);
   if (!sub) throw new BizError('Заявка не найдена');
   if (sub.status !== 'pending') throw new BizError('Заявка уже проверена — повторная проверка невозможна');
@@ -743,7 +899,7 @@ export async function reviewSubmission(submissionId: string, approve: boolean, p
     }
   }
 
-  await idb.batch(writes);
+  await idb.batch(writes, [], newState.profile ? [expectedProfile()] : []);
   setState(newState);
   if (approve) playSound('coins');
   // Достижения за задания не проверяем здесь — откроются у Сони,
@@ -785,7 +941,7 @@ export async function requestReward(rewardId: string): Promise<RewardRequest> {
   return request;
 }
 
-export async function reviewRewardRequest(requestId: string, approve: boolean, parentComment?: string): Promise<void> {
+async function reviewRewardRequestAction(requestId: string, approve: boolean, parentComment?: string): Promise<void> {
   const req = state.rewardRequests.find((r) => r.id === requestId);
   if (!req) throw new BizError('Заявка не найдена');
   if (req.status !== 'pending') throw new BizError('Заявка уже проверена');
@@ -826,7 +982,7 @@ export async function reviewRewardRequest(requestId: string, approve: boolean, p
     newState.profile = profile;
   }
 
-  await idb.batch(writes);
+  await idb.batch(writes, [], newState.profile ? [expectedProfile()] : []);
   setState(newState);
 }
 
@@ -841,7 +997,7 @@ export async function markRewardIssued(requestId: string): Promise<void> {
 
 // ─── Финансы: ручная корректировка (только родитель) ───────────────────────
 
-export async function adjustBalance(amount: number, reason: string): Promise<void> {
+async function adjustBalanceAction(amount: number, reason: string): Promise<void> {
   if (!Number.isFinite(amount) || amount === 0) throw new BizError('Укажите сумму (не ноль)');
   if (!reason.trim()) throw new BizError('Обязательно укажите причину корректировки');
   const newBalance = state.profile.coins + amount;
@@ -860,15 +1016,15 @@ export async function adjustBalance(amount: number, reason: string): Promise<voi
   await idb.batch([
     { store: 'transactions', value: txRecord },
     { store: 'profile', value: { id: PROFILE_ID, ...profile } },
-  ]);
+  ], [], [expectedProfile()]);
   setState({ transactions: [txRecord, ...state.transactions], profile });
 }
 
 // ─── Профиль ───────────────────────────────────────────────────────────────
 
-export async function updateProfile(patch: Partial<Profile>): Promise<void> {
+async function updateProfileAction(patch: Partial<Omit<Profile, 'winterUnlockedAt'>>): Promise<void> {
   const profile = { ...state.profile, ...patch };
-  await persistProfile(profile);
+  await idb.batch([{ store: 'profile', value: { id: PROFILE_ID, ...profile } }], [], [expectedProfile()]);
   setState({ profile });
 }
 
@@ -918,6 +1074,17 @@ export async function evaluateAchievements(): Promise<string[]> {
   return newly;
 }
 
+export const resetDemoData = serializeProgress(resetDemoDataAction);
+export const setPetStatus = serializeProgress(setPetStatusAction);
+export const buyEgg = serializeProgress(buyEggAction);
+export const startGrowing = serializeProgress(startGrowingAction, false);
+export const evaluateHatching = serializeProgress(evaluateHatchingAction);
+export const releasePet = serializeProgress(releasePetAction, false);
+export const toggleFavorite = serializeProgress(toggleFavoriteAction);
+export const reviewSubmission = serializeProgress(reviewSubmissionAction);
+export const reviewRewardRequest = serializeProgress(reviewRewardRequestAction);
+export const adjustBalance = serializeProgress(adjustBalanceAction);
+export const updateProfile = serializeProgress(updateProfileAction);
 export { ACHIEVEMENTS };
 
 /** Опыт для перехода с уровня n на n+1: 100, 125, 150, 175, ... */

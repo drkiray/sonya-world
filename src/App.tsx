@@ -1,9 +1,10 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, type CSSProperties } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { BottomNav } from './components/BottomNav';
 import { OwlInbox } from './components/OwlInbox';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useAppState } from './state/AppContext';
+import './styles/winter-theme.css';
 
 const Home = lazy(() => import('./screens/Home'));
 const Collection = lazy(() => import('./screens/Collection'));
@@ -26,15 +27,35 @@ function Splash() {
   );
 }
 
+const snowflakes = Array.from({ length: 22 }, (_, index) => {
+  const duration = 8 + (index * 7) % 12;
+  return {
+    left: `${(index * 31 + 4) % 98}%`,
+    animationDuration: `${duration}s`,
+    animationDelay: `-${(index * 2.37) % duration}s`,
+    '--flake-size': `${3 + (index * 3) % 5}px`,
+  } as CSSProperties;
+});
+
+function WinterSnow() {
+  return (
+    <div className="winter-snow" aria-hidden="true">
+      {snowflakes.map((style, index) => <span key={index} style={style} />)}
+    </div>
+  );
+}
+
 export default function App() {
   const state = useAppState();
   const location = useLocation();
   if (!state.ready) return <div className="app-shell"><Splash /></div>;
 
   const isParent = location.pathname.startsWith('/parent');
+  const winter = Boolean(state.profile.winterUnlockedAt);
 
   return (
-    <div className="app-shell">
+    <div className={winter ? 'app-shell winter-theme' : 'app-shell'}>
+      {winter && <WinterSnow />}
       <ErrorBoundary>
         <Suspense
           fallback={
