@@ -31,7 +31,7 @@ export default defineConfig({
         // меньше шансов поймать устаревший кеш с чанками старой сборки
         clientsClaim: true,
         skipWaiting: true,
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,woff2}', 'assets/winter-pet-*.webp'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

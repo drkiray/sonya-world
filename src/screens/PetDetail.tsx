@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, DoorOpen, Egg as EggIcon, Heart, Hourglass, Mail, Send, Sparkles } from 'lucide-react';
 import { useAppState, useUi } from '../state/AppContext';
 import { eggGrowMs, petPhase, releasePet, sendLetterToYarik, startGrowing, submitQuest, toggleFavorite } from '../services/store';
-import { EggArt, PetImage, petHabits, petStats, RARITY_COLORS, RARITY_LABELS } from '../components/art';
+import { EggArt, PetImage, petHabits, petStats, RARITY_COLORS, RARITY_LABELS, winterArtKind } from '../components/art';
 import { Button, Card, Chip, Modal, ProgressBar } from '../components/ui';
 import type { CustomPet, Pet } from '../types';
 import { cn } from '../lib/cn';
@@ -64,6 +64,7 @@ export default function PetDetail() {
   const stats = petStats(pet.artSeed);
   const habits = petHabits(pet.artSeed);
   const revealed = phase === 'owned';
+  const playable = revealed && !photo && winterArtKind(pet.id, pet.artSeed) !== undefined;
 
   const hatchAt = entry?.hatchAt ? Date.parse(entry.hatchAt) : 0;
   const total = eggGrowMs(pet.rarity);
@@ -99,7 +100,7 @@ export default function PetDetail() {
           <Heart size={18} className={entry?.favorite ? 'fill-white' : ''} />
         </button>
 
-        <div className="mt-8 animate-floaty">
+        <div className={cn('mt-8', !playable && 'animate-floaty')}>
           {phase === 'unknown' && (
             <div className="rounded-full bg-white/10 p-3 backdrop-blur" style={{ filter: 'none' }}>
               <div style={{ filter: 'brightness(0.32) saturate(0.45)' }}>
@@ -123,9 +124,10 @@ export default function PetDetail() {
             (photo ? (
               <img src={photo} alt={pet.name} className="h-40 w-40 rounded-full border-4 border-white object-cover shadow-pop" />
             ) : (
-              <PetImage pet={pet} size={160} />
+              <PetImage key={pet.id} pet={pet} size={playable ? 198 : 160} playable={playable} />
             ))}
         </div>
+        {playable && <p className="text-center text-xs font-semibold text-white/75">Нажми на питомца, чтобы поиграть</p>}
 
         <h1 className="mt-3 text-center text-2xl font-black">
           {phase === 'owned' ? pet.name : phase === 'unknown' ? 'Неизвестное существо' : 'Секретное яйцо'}

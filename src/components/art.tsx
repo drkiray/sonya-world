@@ -9,7 +9,8 @@ import type { Pet, Rarity } from '../types';
 import { RARITIES } from '../types';
 import { getAssetUrl } from '../services/assets';
 import { PREMIUM_PETS } from './PremiumArt';
-import { WinterPetArt, WinterEggArt, WinterSnowman } from './WinterArt';
+import { WinterEggArt, WinterSnowman } from './WinterArt';
+import { WinterPetArt } from './WinterPetArt';
 import { WinterIslandArt } from './WinterIslandArt';
 import { PREMIUM_EGGS } from './premium/eggs';
 import { PREMIUM_ITEMS, IslandScene, premiumRewardKind } from './premium/items';
@@ -384,11 +385,19 @@ export function VariantAccessory({ type, size = 28 }: { type: string; size?: num
   );
 }
 
-export function PetImage({ pet, size, silhouette, className }: { pet: Pet; size: number; silhouette?: boolean; className?: string }) {
-  const winterKinds = { 'winter-snowball': 2, 'winter-ginger': 4, 'winter-lantern': 1, 'winter-bell': 0, 'winter-aurora': 3 } as const;
-  const winterKind = pet.artSeed >= 9101 && pet.artSeed <= 9105 ? winterKinds[pet.id as keyof typeof winterKinds] : undefined;
+const winterArt = { 'winter-snowball': [9101, 2], 'winter-ginger': [9102, 4], 'winter-lantern': [9103, 1], 'winter-bell': [9104, 0], 'winter-aurora': [9105, 3] } as const;
+
+export function winterArtKind(id: string, seed: number) {
+  const entry = winterArt[id as keyof typeof winterArt];
+  return entry?.[0] === seed ? entry[1] : undefined;
+}
+
+export function PetImage({ pet, size, silhouette, className, playable }: {
+  pet: Pet; size: number; silhouette?: boolean; className?: string; playable?: boolean;
+}) {
+  const winterKind = winterArtKind(pet.id, pet.artSeed);
   if (winterKind !== undefined) {
-    const inner = <WinterPetArt kind={winterKind} size={size} silhouette={silhouette} className={className} />;
+    const inner = <WinterPetArt kind={winterKind} size={size} silhouette={silhouette} className={className} playable={playable} />;
     if (pet.variantOf && pet.hueShift && !silhouette) return <div className="relative" style={{ width: size, height: size }}><div style={{ filter: `hue-rotate(${pet.hueShift}deg)` }}>{inner}</div>{pet.accessory && <span className="absolute -right-1 -top-1"><VariantAccessory type={pet.accessory} size={Math.max(22, Math.round(size * 0.36))} /></span>}</div>;
     return inner;
   }
@@ -448,9 +457,8 @@ function useAssetManifest(): (petId: string) => string | null {
 }
 
 export function EggArt({ seed, size = 64, cracked = false, rarity, seasonalId }: { seed: number; size?: number; cracked?: boolean; rarity?: Rarity; seasonalId?: string }) {
-  const winterEggs = { 'winter-snowball': [9101, 2], 'winter-ginger': [9102, 4], 'winter-lantern': [9103, 1], 'winter-bell': [9104, 0], 'winter-aurora': [9105, 3] } as const;
-  const winterEgg = seasonalId ? winterEggs[seasonalId as keyof typeof winterEggs] : undefined;
-  if (winterEgg && seed === winterEgg[0]) return <WinterEggArt kind={winterEgg[1]} size={size} />;
+  const winterKind = seasonalId ? winterArtKind(seasonalId, seed) : undefined;
+  if (winterKind !== undefined) return <WinterEggArt kind={winterKind} size={size} />;
   if (rarity) {
     const PremiumEgg = PREMIUM_EGGS[rarity];
     if (PremiumEgg) return <PremiumEgg size={size} cracked={cracked} />;

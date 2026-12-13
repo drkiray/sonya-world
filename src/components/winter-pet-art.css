@@ -1,0 +1,144 @@
+:where(.winter-pet-art) {
+  display: inline-block;
+  position: relative;
+  vertical-align: middle;
+  max-width: 100%;
+  aspect-ratio: 1;
+  --pet-animation-duration: 1380ms;
+  --pet-lean: 1.4deg;
+  --pet-breath: 3.8s;
+  --pet-greeting: winter-snowman-hop;
+  --pet-spark: #ffdc99;
+}
+
+.winter-pet-art[data-winter-pet='fox'] {
+  --pet-lean: 2.2deg;
+  --pet-breath: 3.1s;
+  --pet-greeting: winter-fox-wag;
+}
+.winter-pet-art[data-winter-pet='elf'] {
+  --pet-lean: 1.6deg;
+  --pet-breath: 3.5s;
+  --pet-greeting: winter-elf-bow;
+}
+.winter-pet-art[data-winter-pet='reindeer'] {
+  --pet-breath: 3.3s;
+  --pet-greeting: winter-reindeer-skip;
+}
+.winter-pet-art[data-winter-pet='owl'] {
+  --pet-lean: 2.3deg;
+  --pet-breath: 4.1s;
+  --pet-greeting: winter-owl-flutter;
+  --pet-spark: #c6e8ff;
+}
+
+.winter-pet-art:not(button) > .winter-pet-sprite,
+.winter-pet-art .winter-pet-pose {
+  animation: winter-pet-breathe var(--pet-breath) ease-in-out infinite;
+  transform-origin: 50% 91%;
+}
+
+.winter-pet-art .winter-pet-sprite,
+.winter-pet-art canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+button.winter-pet-art {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  border-radius: 2rem;
+  background: radial-gradient(ellipse at 50% 53%, rgb(224 242 255 / 18%), transparent 69%);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button.winter-pet-art:focus-visible {
+  outline: 2px solid #d8f3ff;
+  outline-offset: 3px;
+}
+
+.winter-pet-art .winter-pet-pose { display: grid; }
+.winter-pet-pose > * { grid-area: 1 / 1; }
+.winter-pet-art canvas { visibility: hidden; }
+.winter-pet-art[data-canvas] canvas { visibility: visible; }
+.winter-pet-art[data-canvas] .winter-pet-sprite { visibility: hidden; }
+.winter-pet-art[data-playing] .winter-pet-pose { animation: var(--pet-greeting) var(--pet-animation-duration) both; }
+
+.winter-pet-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--pet-spark);
+}
+.winter-pet-sparks i {
+  position: absolute;
+  left: 21%;
+  top: 45%;
+  opacity: 0;
+  font-style: normal;
+  text-shadow: 0 0 .45rem currentColor;
+  --spark-x: -130%;
+  --spark-y: -160%;
+  --spark-delay: 80ms;
+}
+.winter-pet-sparks i:nth-child(2) { left: 72%; top: 38%; --spark-x: 100%; --spark-y: -115%; --spark-delay: 210ms; }
+.winter-pet-sparks i:nth-child(3) { left: 66%; top: 63%; --spark-x: 130%; --spark-y: -45%; --spark-delay: 350ms; }
+[data-winter-pet='reindeer'] .winter-pet-sparks i:first-child { left: 62%; top: 59%; --spark-x: 30%; --spark-y: -55%; }
+.winter-pet-art[data-playing] .winter-pet-sparks i { animation: winter-pet-glint 720ms var(--spark-delay) both; }
+
+@keyframes winter-pet-breathe {
+  0%, 100% { transform: rotate(calc(-1 * var(--pet-lean))) scale(1.005, .997); }
+  50% { transform: rotate(var(--pet-lean)) scale(.995, 1.02); }
+}
+@keyframes winter-snowman-hop {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.055, .925); animation-timing-function: ease-out; }
+  39% { transform: translateY(-13%) rotate(-5deg) scale(.98, 1.04); animation-timing-function: ease-in; }
+  57% { transform: rotate(2deg) scale(1.055, .94); }
+  74% { transform: translateY(-3%) rotate(-2deg); }
+}
+@keyframes winter-fox-wag {
+  0%, 100% { transform: none; }
+  23% { transform: rotate(-6deg) scale(1.035, .96); }
+  46% { transform: rotate(4deg) scale(.99, 1.025); }
+  67% { transform: rotate(-4deg) scale(1.02, .98); }
+  83% { transform: rotate(2deg); }
+}
+@keyframes winter-elf-bow {
+  0%, 100% { transform: none; }
+  27% { transform: translateY(3%) rotate(9deg) scale(1.02, .89); }
+  45% { transform: rotate(-4deg) scale(.98, 1.035); }
+  68% { transform: rotate(3deg); }
+}
+@keyframes winter-reindeer-skip {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.05, .94); }
+  31% { transform: translate(4%, -11%) rotate(5deg); }
+  50% { transform: translateX(4%) scale(1.04, .94); }
+  70% { transform: translate(-2%, -8%) rotate(-4deg); }
+  88% { transform: scale(1.02, .98); }
+}
+@keyframes winter-owl-flutter {
+  0%, 100% { transform: none; }
+  14% { transform: scale(1.03, .965); }
+  40% { transform: translateY(-17%) rotate(4deg); }
+  62% { transform: translateY(-10%) rotate(-4deg); }
+  82% { transform: translateY(-4%) rotate(2deg); }
+}
+@keyframes winter-pet-glint {
+  0% { opacity: 0; transform: scale(.35); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--spark-x), var(--spark-y)) rotate(25deg) scale(.8); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-pet-art:not(button) > .winter-pet-sprite,
+  .winter-pet-art .winter-pet-pose { animation: none; }
+  .winter-pet-art[data-playing] .winter-pet-pose { animation-duration: var(--pet-animation-duration) !important; }
+  .winter-pet-art[data-playing] .winter-pet-sparks i { animation-duration: 460ms !important; }
+}
