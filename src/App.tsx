@@ -3,12 +3,12 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { BottomNav } from './components/BottomNav';
 import { OwlInbox } from './components/OwlInbox';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import PetDetail from './screens/PetDetail';
 import { useAppState } from './state/AppContext';
 import './styles/winter-theme.css';
 
 const Home = lazy(() => import('./screens/Home'));
 const Collection = lazy(() => import('./screens/Collection'));
-const PetDetail = lazy(() => import('./screens/PetDetail'));
 const AddPet = lazy(() => import('./screens/AddPet'));
 const Quests = lazy(() => import('./screens/Quests'));
 const Shop = lazy(() => import('./screens/Shop'));
@@ -56,7 +56,7 @@ export default function App() {
   return (
     <div className={winter ? 'app-shell winter-theme' : 'app-shell'}>
       {winter && <WinterSnow />}
-      <ErrorBoundary>
+      <ErrorBoundary route={location.pathname}>
         <Suspense
           fallback={
             <div className="flex flex-1 items-center justify-center bg-mist">
